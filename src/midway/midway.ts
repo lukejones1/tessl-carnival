@@ -15,6 +15,8 @@ import {
   drawGroundLayer,
   drawPops,
   drawProp,
+  drawQueuer,
+  drawSwearing,
   drawWalker,
   groundBounds,
   HORIZON,
@@ -27,6 +29,7 @@ import {
   type GroundLayer,
 } from './render';
 import { playPop } from './sound';
+import { createEntranceQueue, isSwearing, updateEntranceQueue } from './queue';
 import {
   boothInReach,
   createVisitors,
@@ -102,6 +105,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   ];
   const strolls = strollTiles(map);
   const visitors = createVisitors(map, 9, Math.random);
+  const queue = createEntranceQueue(map);
   const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
     y: Math.random(),
@@ -380,6 +384,11 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
         box: walkerBox(v),
         draw: () => drawWalker(ctx, v, visitorLook(v.look)),
       })),
+      ...queue.people.map((q) => ({
+        depth: q.x + q.y,
+        box: walkerBox(q),
+        draw: () => drawQueuer(ctx, q, visitorLook(q.look), q.angry),
+      })),
       {
         depth: playerDepth,
         box: walkerBox(player),
@@ -398,6 +407,9 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       .filter((d) => onScreen(d.box))
       .sort((a, b) => a.depth - b.depth)
       .forEach((d) => d.draw());
+
+    // Swearing floats above everything, so the whole midway can see it.
+    for (const q of queue.people) if (isSwearing(q)) drawSwearing(ctx, q, t, q.customer);
 
     drawFrontHedge(ctx, map);
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
@@ -448,6 +460,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     else player.walking = false;
 
     for (const visitor of visitors) updateVisitor(map, visitor, dt, Math.random, strolls);
+    updateEntranceQueue(map, queue, dt, Math.random);
 
     const reach = boothInReach(map, player);
     if (reach !== inReach) {

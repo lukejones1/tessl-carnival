@@ -1041,6 +1041,27 @@ function ticketBooth(ctx: Ctx, prop: Prop) {
       i % 2 ? palette.cream : palette.blue,
     );
   }
+  // The cashier's window, facing the queue on the right.
+  const hatch = [
+    at(x + 0.7, y + 0.12, 9),
+    at(x + 0.7, y + 0.58, 9),
+    at(x + 0.7, y + 0.58, 21),
+    at(x + 0.7, y + 0.12, 21),
+  ];
+  poly(ctx, hatch, palette.opening);
+  ctx.save();
+  ctx.beginPath();
+  hatch.forEach(([px, py]) => ctx.lineTo(px, py));
+  ctx.clip();
+  const cashier = at(x + 0.7, y + 0.35, 13);
+  oval(ctx, cashier[0], cashier[1] + 4, 4, 3, palette.cream);
+  oval(ctx, cashier[0], cashier[1] - 2, 3.4, 3.4, palette.skins[2]);
+  ctx.fillStyle = palette.hairs[1];
+  ctx.beginPath();
+  ctx.arc(cashier[0], cashier[1] - 2.4, 3.6, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.fill();
+  ctx.restore();
+  stroke(ctx, [hatch[0], hatch[1]], palette.cream, 1.5);
   box(ctx, x - 0.05, y - 0.05, 0.8, 0.8, 26, 3, palette.blue, palette.blueShade, palette.blueShade);
   onPlane(ctx, at(x + 0.35, y + 0.35, 38), () =>
     signBoard(ctx, 'TICKETS', 28, 9, { board: palette.gold, edge: palette.red, text: palette.red }),
@@ -1641,6 +1662,49 @@ export function drawWalker(ctx: Ctx, walker: Walker, look: Look, player = false,
     player,
     t,
   });
+}
+
+const GRAWLIXES = ['#@$%!', '&*%#@!', '$#!*&', '@%&#!!'] as const;
+
+/** Someone in the ticket queue, red in the face once they've heard the price. */
+export function drawQueuer(ctx: Ctx, person: Walker, look: Look, angry: boolean) {
+  drawWalker(ctx, person, angry ? { ...look, skin: palette.angry } : look);
+}
+
+/**
+ * A speech bubble over someone's head, full of blurred swearing. `n` picks
+ * which outburst, so different people swear differently.
+ */
+export function drawSwearing(ctx: Ctx, person: Point, t: number, n: number) {
+  const p = toScreen(person.x, person.y);
+  const pop = 1 + Math.max(0, Math.sin(t * 9)) * 0.08;
+  const text = GRAWLIXES[(n + Math.floor(t * 1.5)) % GRAWLIXES.length];
+  ctx.save();
+  ctx.translate(p.x + 9, p.y - 40);
+  ctx.scale(pop, pop);
+  ctx.fillStyle = palette.white;
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(-17, -8, 34, 14, 6);
+  ctx.moveTo(-8, 6);
+  ctx.lineTo(-12, 13);
+  ctx.lineTo(-3, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = palette.white;
+  ctx.fillRect(-7.5, 4, 4, 3);
+
+  ctx.font = canvasFont('small', 'bold');
+  const fit = Math.min(0.6, 28 / ctx.measureText(text).width);
+  // Blur in device pixels, so it reads as censored at any zoom.
+  ctx.filter = `blur(${(ctx.getTransform().a * fit).toFixed(2)}px)`;
+  ctx.scale(fit, fit);
+  ctx.fillStyle = palette.redShade;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, -1 / fit);
+  ctx.restore();
 }
 
 // ── The gate ──────────────────────────────────────────────────────────────
