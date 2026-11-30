@@ -1,10 +1,19 @@
 import { balloonAt, balloonKey, updatePops, type Floater, type Pop } from './balloons';
+import {
+  animalPosition,
+  createAnimals,
+  createMonkeys,
+  monkeyPose,
+  treeRows,
+  updateAnimal,
+} from './jungle';
 import { palette } from './palette';
 import {
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
   bunchColor,
+  drawAnimal,
   drawArch,
   drawBooth,
   drawBunting,
@@ -13,6 +22,7 @@ import {
   drawFrontHedge,
   drawField,
   drawGroundLayer,
+  drawMonkey,
   drawPops,
   drawProp,
   drawQueuer,
@@ -106,6 +116,9 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   const strolls = strollTiles(map);
   const visitors = createVisitors(map, 9, Math.random);
   const queue = createEntranceQueue(map);
+  const trees = treeRows(map);
+  const monkeys = createMonkeys(trees, Math.random);
+  const animals = createAnimals(map, 6, Math.random);
   const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
     y: Math.random(),
@@ -350,6 +363,17 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       ctx.stroke();
     }
 
+    // Monkeys swinging through the trees, and animals wandering outside the
+    // hedge. Everything inside the hedge stands in front of them.
+    for (const monkey of monkeys) {
+      drawMonkey(ctx, monkeyPose(trees[monkey.row].trees, monkey, calm ? 0 : t));
+    }
+    const depth = (a: (typeof animals)[number]) => {
+      const p = animalPosition(a);
+      return p.x + p.y;
+    };
+    for (const animal of [...animals].sort((a, b) => depth(a) - depth(b))) drawAnimal(ctx, animal);
+
     // Anything drawn in front of the player fades, so they never get lost.
     const feet = toScreen(player.x, player.y);
     const playerDepth = player.x + player.y;
@@ -461,6 +485,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
 
     for (const visitor of visitors) updateVisitor(map, visitor, dt, Math.random, strolls);
     updateEntranceQueue(map, queue, dt, Math.random);
+    for (const animal of animals) updateAnimal(map, animal, dt, Math.random);
 
     const reach = boothInReach(map, player);
     if (reach !== inReach) {
