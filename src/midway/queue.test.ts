@@ -40,16 +40,22 @@ describe('the entrance queue', () => {
     expect(queue.spots[1].x).toBeGreaterThan(queue.spots[0].x);
   });
 
-  it('is ridiculously long: full from the start, and reaching up the avenue to the back path', () => {
+  it('is ridiculously long: full from the start, and waiting outside the hedge at the bottom left', () => {
     const map = layoutMidway(['water-cannon']);
     const queue = createEntranceQueue(map);
     expect(QUEUE_LENGTH).toBeGreaterThanOrEqual(25);
     expect(inLine(queue)).toHaveLength(QUEUE_LENGTH);
-    const back = queue.spots.at(-1)!;
-    expect(back.y).toBeLessThan(8);
-    expect(back.x).toBeGreaterThan(map.avenueX + 2);
-    // Every spot is on the map, and none stands on anything.
-    for (const spot of queue.spots) {
+    // Only the few nearest the window are inside; the rest wait outside the hedge.
+    const outside = queue.spots.filter((s) => s.y > map.height);
+    expect(outside.length).toBeGreaterThanOrEqual(QUEUE_LENGTH - 5);
+    // Outside, the line runs left of the gate, towards the bottom-left corner.
+    for (const spot of outside) {
+      expect(spot.x).toBeLessThan(map.avenueX + 1);
+      expect(spot.x).toBeGreaterThan(0);
+    }
+    expect(Math.min(...outside.map((s) => s.x))).toBeLessThan(2);
+    // The spots inside the hedge are on open ground.
+    for (const spot of queue.spots.filter((s) => s.y < map.height - 1)) {
       expect(map.blocked[Math.floor(spot.y) * map.width + Math.floor(spot.x)]).toBe(false);
     }
   });
@@ -133,15 +139,22 @@ describe('the entrance queue', () => {
     });
   });
 
-  it('walks newcomers in round the bends of the line, not across the midway', () => {
+  it('brings newcomers up from outside, never across the midway', () => {
     const map = layoutMidway(['water-cannon']);
     const queue = createEntranceQueue(map);
-    const lane = queue.bends[0].x;
+    expect(queue.arrival.y).toBeGreaterThan(map.height);
     run(map, queue, 60, (q) => {
-      for (const p of inLine(q)) {
-        // Below the back path, everyone is on the line's lane or by the window.
-        if (p.y > queue.bends[1].y + 0.01 && p.y < queue.spots[0].y - 0.01)
-          expect(Math.abs(p.x - lane)).toBeLessThan(0.8);
+      // Everyone in line is by the window or outside, never further in.
+      for (const p of inLine(q)) expect(p.y).toBeGreaterThan(queue.spots[0].y - 0.01);
+    });
+  });
+
+  it('sends angry people out by the gate, away from the line', () => {
+    const map = layoutMidway(['water-cannon']);
+    const queue = createEntranceQueue(map);
+    run(map, queue, 30, (q) => {
+      for (const p of q.people.filter(isStormingOff)) {
+        if (p.y > map.height) expect(p.x).toBeGreaterThan(map.avenueX + 1);
       }
     });
   });
