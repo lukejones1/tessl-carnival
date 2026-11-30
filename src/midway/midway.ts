@@ -404,6 +404,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       box.left < visible.right &&
       box.bottom > visible.top &&
       box.top < visible.bottom;
+    const outsideHedge = (w: Point) => w.y > map.height;
     const walkerBox = (w: Point): Box => {
       const p = toScreen(w.x, w.y);
       return { left: p.x - 10, right: p.x + 10, top: p.y - 40, bottom: p.y + 4 };
@@ -416,11 +417,13 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
         box: walkerBox(v),
         draw: () => drawWalker(ctx, v, visitorLook(v.look)),
       })),
-      ...queue.people.map((q) => ({
-        depth: q.x + q.y,
-        box: walkerBox(q),
-        draw: () => drawQueuer(ctx, q, visitorLook(q.look), q.angry),
-      })),
+      ...queue.people
+        .filter((q) => !outsideHedge(q))
+        .map((q) => ({
+          depth: q.x + q.y,
+          box: walkerBox(q),
+          draw: () => drawQueuer(ctx, q, visitorLook(q.look), q.angry),
+        })),
       {
         depth: playerDepth,
         box: walkerBox(player),
@@ -440,12 +443,17 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       .sort((a, b) => a.depth - b.depth)
       .forEach((d) => d.draw());
 
+    drawFrontHedge(ctx, map);
+    if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
+    // The queue waiting outside stands in front of the hedge and the gate.
+    queue.people
+      .filter((q) => outsideHedge(q) && onScreen(walkerBox(q)))
+      .sort((a, b) => a.x + a.y - (b.x + b.y))
+      .forEach((q) => drawQueuer(ctx, q, visitorLook(q.look), q.angry));
+
     // Speech floats above everything, so the whole midway can see it.
     if (queue.people.some(isHearingPrice)) drawPriceQuote(ctx, ticketBooth, TICKET_PRICE);
     for (const q of queue.people) if (isStormingOff(q)) drawWtf(ctx, q, t);
-
-    drawFrontHedge(ctx, map);
-    if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
     drawPops(ctx, pops);

@@ -1,10 +1,10 @@
 /**
  * The queue at the ticket booth by the gate. It is ridiculously long: it runs
- * from the window, up the avenue and along the path at the back. People come
- * in through the gate, join the back, and reach the window one at a time.
- * The first three pay and go in. Everyone after that hears the price, turns
- * red and storms back out of the gate. Plain functions with no canvas or DOM,
- * so Vitest can run them.
+ * from the window out through the gate, then waits outside the hedge, along
+ * the bottom left of the carnival and back again. People walk up from outside,
+ * join the back, and reach the window one at a time. The first three pay and
+ * go in. Everyone after that hears the price, turns red and storms back out
+ * of the gate. Plain functions with no canvas or DOM, so Vitest can run them.
  */
 
 import {
@@ -44,22 +44,13 @@ export interface Queuer extends Walker {
   look: number;
 }
 
-/** A bend in the line, and how far along the line it is from the window. */
-interface Bend extends Point {
-  along: number;
-}
-
 export interface EntranceQueue {
   /** Where people stand, the window first. */
   spots: Point[];
-  /** How far along the line each spot is from the window. */
-  along: number[];
-  /** Where the line turns a corner, the window end first. */
-  bends: Bend[];
-  /** Where people appear, in the gate. */
-  gate: Point;
-  /** Where angry people head: out through the gate, off the map. They vanish there. */
-  outside: Point;
+  /** Where people appear, outside the hedge beyond the back of the line. */
+  arrival: Point;
+  /** The way angry people storm off: out through the gate, away from the line. They vanish at its end. */
+  exit: Point[];
   /** Where paid people head: the big top's door. They vanish inside. */
   inside: Point;
   people: Queuer[];
@@ -75,7 +66,6 @@ export function isAngryCustomer(customer: number): boolean {
 /** The points `spacing` apart along a line through `corners`, from its start. */
 function along(corners: Point[], spacing: number, count: number) {
   const spots: Point[] = [];
-  const distances: number[] = [];
   let segment = 0;
   let start = 0;
   for (let i = 0; i < count; i++) {
@@ -92,9 +82,8 @@ function along(corners: Point[], spacing: number, count: number) {
     }
     const f = Math.min(1, (d - start) / length);
     spots.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
-    distances.push(Math.min(d, start + length));
   }
-  return { spots, distances };
+  return spots;
 }
 
 /** A walker standing in the line, as if they'd been waiting all along. */
@@ -118,30 +107,31 @@ export function createEntranceQueue(map: MidwayMap): EntranceQueue {
   const booth = map.props.find((p) => p.kind === 'ticket-booth');
   if (!booth) throw new Error('The midway has no ticket booth');
   // The window is on the booth's right-hand side, facing down the line. The
-  // line runs past the gate, up the right of the avenue, then along the path
-  // at the back towards the far hedge.
+  // line runs out through the left of the gate, along the outside of the hedge
+  // to the bottom-left corner, then doubles back a row further out.
   const front = { x: booth.x + booth.w + 0.4, y: booth.y + 0.4 };
-  const lane = map.avenueX + 1.75;
-  const back = 6.6;
+  const lane = map.avenueX + 0.4;
+  const near = map.height + 0.9;
+  const far = near + 1.2;
   const corners = [
     front,
     { x: lane, y: front.y },
-    { x: lane, y: back },
-    { x: map.width - 2.5, y: back },
+    { x: lane, y: near },
+    { x: 1, y: near },
+    { x: 1, y: far },
+    { x: map.avenueX - 1, y: far },
   ];
-  const { spots, distances } = along(corners, SPOT_SPACING, QUEUE_LENGTH);
-  let length = 0;
-  const bends = corners.slice(1, -1).map((c, i) => {
-    const prev = corners[i];
-    length += Math.hypot(c.x - prev.x, c.y - prev.y);
-    return { ...c, along: length };
-  });
+  const spots = along(corners, SPOT_SPACING, QUEUE_LENGTH);
+  // Angry people leave by the right of the gate, so they don't walk through the line.
+  const out = map.avenueX + 1.5;
   const queue: EntranceQueue = {
     spots,
-    along: distances,
-    bends,
-    gate: { x: map.avenueX + 0.9, y: map.height - 0.4 },
-    outside: { x: map.avenueX + 0.9, y: map.height + 1.5 },
+    arrival: { x: 2, y: far + 4 },
+    exit: [
+      { x: out, y: map.height - 0.4 },
+      { x: out, y: map.height + 1 },
+      { x: out + 2.5, y: map.height + 3 },
+    ],
     inside: { x: map.avenueX + 0.5, y: 5.5 },
     people: [],
     arrivals: 0,
@@ -149,17 +139,6 @@ export function createEntranceQueue(map: MidwayMap): EntranceQueue {
   };
   queue.people = spots.map((spot) => newcomer(queue, spot));
   return queue;
-}
-
-/**
- * The way to a spot in the line from where someone is, following the line's
- * bends rather than cutting across the midway.
- */
-function wayTo(queue: EntranceQueue, person: Queuer, place: number): Point[] {
-  const far = queue.along[place];
-  // The bends still ahead of them, from a walk already under way.
-  const bends = person.path.filter((p) => queue.bends.includes(p as Bend));
-  return [...bends.filter((b) => (b as Bend).along < far), { ...queue.spots[place] }];
 }
 
 /** Moves the queue on by `dt` seconds. */
@@ -172,10 +151,8 @@ export function updateEntranceQueue(
   queue.nextArrival -= dt;
   const inLine = () => queue.people.filter((p) => p.state !== 'entering' && p.state !== 'leaving');
   if (queue.nextArrival <= 0 && inLine().length < queue.spots.length) {
-    const person = newcomer(queue, queue.gate);
-    // Walk in along the line, round its bends, to the back.
-    person.path = [...queue.bends];
-    queue.people.push(person);
+    // Walk up from outside to the back of the line.
+    queue.people.push(newcomer(queue, queue.arrival));
     queue.nextArrival = ARRIVAL_GAP + random() * 0.6;
   }
 
@@ -183,7 +160,7 @@ export function updateEntranceQueue(
   inLine().forEach((person, place) => {
     const spot = queue.spots[place];
     const target = person.path.at(-1) ?? person;
-    if (target.x !== spot.x || target.y !== spot.y) person.path = wayTo(queue, person, place);
+    if (target.x !== spot.x || target.y !== spot.y) person.path = [{ ...spot }];
     const arrived = followPath(person, dt, VISITOR_SPEED);
     if (!arrived || place > 0) return;
 
@@ -202,7 +179,7 @@ export function updateEntranceQueue(
       // Too much. Red in the face, back out of the gate.
       person.state = 'leaving';
       person.angry = true;
-      person.path = [{ ...queue.gate }, { ...queue.outside }];
+      person.path = queue.exit.map((p) => ({ ...p }));
       return;
     }
     person.state = 'entering';
