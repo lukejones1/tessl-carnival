@@ -1,8 +1,10 @@
+import { balloonAt, balloonKey, updatePops, type Floater, type Pop } from './balloons';
 import { palette } from './palette';
 import {
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
+  bunchColor,
   drawArch,
   drawBooth,
   drawBunting,
@@ -11,6 +13,7 @@ import {
   drawFrontHedge,
   drawField,
   drawGroundLayer,
+  drawPops,
   drawProp,
   drawQueuer,
   drawSwearing,
@@ -23,9 +26,9 @@ import {
   visitorLook,
   type Box,
   type Cloud,
-  type Floater,
   type GroundLayer,
 } from './render';
+import { playPop } from './sound';
 import { createEntranceQueue, isSwearing, updateEntranceQueue } from './queue';
 import {
   boothInReach,
@@ -110,6 +113,11 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     speed: 3 + Math.random() * 4,
   }));
   const floaters: Floater[] = [];
+  const pops: Pop[] = [];
+  /** When each stand's balloon was popped, by `balloonKey`. */
+  const popped = new Map<string, number>();
+  /** The animation clock, in seconds, so taps can find where balloons are. */
+  let clock = 0;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let nextFloater = 2;
   let inReach: BoothSlot | undefined;
@@ -190,6 +198,22 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       return point.x >= b.left && point.x <= b.right && point.y >= b.top && point.y <= b.bottom;
     });
 
+  const balloonUnder = (point: Point) => balloonAt(point, map.props, floaters, popped, clock);
+
+  const popBalloon = (point: Point) => {
+    const hit = balloonUnder(point);
+    if (!hit) return false;
+    if (hit.kind === 'floater') {
+      const [floater] = floaters.splice(hit.index, 1);
+      pops.push({ ...hit.center, age: 0, color: floater.color });
+    } else {
+      popped.set(balloonKey(hit.prop, hit.index), clock);
+      pops.push({ ...hit.center, age: 0, color: bunchColor(hit.prop, hit.index) });
+    }
+    playPop();
+    return true;
+  };
+
   const walkToBooth = (booth: BoothSlot) => {
     player.path = pathToBooth(map, player, booth) ?? [];
     destination = player.path.at(-1);
@@ -197,6 +221,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
 
   const onPointerDown = (event: PointerEvent) => {
     const point = toWorld(event);
+    if (popBalloon(point)) return;
     const booth = boothAt(point);
     if (!booth && billboardAt(point)) {
       window.open(DEVCON_URL, '_blank', 'noopener');
@@ -215,7 +240,8 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   };
   const onPointerMove = (event: PointerEvent) => {
     const point = toWorld(event);
-    canvas.style.cursor = boothAt(point) || billboardAt(point) ? 'pointer' : 'default';
+    canvas.style.cursor =
+      balloonUnder(point) || boothAt(point) || billboardAt(point) ? 'pointer' : 'default';
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -374,7 +400,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       const { depth, box, booth, prop, name } = item;
       const paint = booth
         ? () => drawBooth(ctx, booth, name, t, booth === inReach)
-        : () => drawProp(ctx, prop!, t);
+        : () => drawProp(ctx, prop!, t, popped);
       drawables.push({ depth, box, draw: () => faded(box, depth, paint) });
     }
     drawables
@@ -389,6 +415,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
+    drawPops(ctx, pops);
 
     // The prompt over the booth in reach, at full resolution.
     if (inReach?.gameId) {
@@ -442,8 +469,10 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     }
 
     updateFloaters(dt);
+    updatePops(pops, dt);
     updateCamera(dt);
-    draw(time / 1000);
+    clock = time / 1000;
+    draw(clock);
     frame = requestAnimationFrame(loop);
   };
   frame = requestAnimationFrame(loop);
