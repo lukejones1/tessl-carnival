@@ -1,5 +1,17 @@
 import { canvasFont, theme } from '../carnival';
 import bannerUrl from './aidevcon-banner.png';
+import {
+  BALLOON_RX,
+  BALLOON_RY,
+  balloonKey,
+  BUNCH_SIZE,
+  bunchBalloon,
+  floaterCenter,
+  isPopped,
+  POP_LIFETIME,
+  type Floater,
+  type Pop,
+} from './balloons';
 import { palette } from './palette';
 import {
   CART_KINDS,
@@ -1064,7 +1076,12 @@ function planter(ctx: Ctx, prop: Prop) {
   oval(ctx, c[0], c[1] - 17, 5, 5, palette.hedgeLight);
 }
 
-function balloons(ctx: Ctx, prop: Prop, t: number) {
+/** The colour of the balloon at `index` on a stand. */
+export function bunchColor(prop: Prop, index: number): string {
+  return palette.balloons[(index + prop.x) % palette.balloons.length];
+}
+
+function balloons(ctx: Ctx, prop: Prop, t: number, popped: ReadonlyMap<string, number>) {
   const c = at(prop.x + 0.5, prop.y + 0.5);
   oval(ctx, c[0] + 2, c[1] + 1, 5, 2, palette.shadow);
   box(
@@ -1079,18 +1096,17 @@ function balloons(ctx: Ctx, prop: Prop, t: number) {
     palette.blueShade,
     palette.blueShade,
   );
-  for (let i = 0; i < 3; i++) {
-    const bob = Math.sin(t * 1.8 + i + prop.x) * 1.5;
-    const bx = c[0] - 6 + i * 6;
-    const by = c[1] - 40 - (i === 1 ? 7 : 0) + bob;
-    const color = palette.balloons[(i + prop.x) % palette.balloons.length];
+  for (let i = 0; i < BUNCH_SIZE; i++) {
+    if (isPopped(popped, balloonKey(prop, i), t)) continue;
+    const { x: bx, y: by } = bunchBalloon(prop, i, t);
+    const color = bunchColor(prop, i);
     ctx.strokeStyle = palette.metalShade;
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(c[0], c[1] - 4);
     ctx.quadraticCurveTo(bx, by + 18, bx, by + 7);
     ctx.stroke();
-    oval(ctx, bx, by, 5, 6.5, color);
+    oval(ctx, bx, by, BALLOON_RX, BALLOON_RY, color);
     oval(ctx, bx - 1.8, by - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
     poly(
       ctx,
@@ -1708,33 +1724,57 @@ export function drawCloud(ctx: Ctx, x: number, y: number, size: number) {
   ctx.fill();
 }
 
-export interface Floater {
-  x: number;
-  y: number;
-  age: number;
-  color: string;
-}
-
 /** Balloons someone let go of, drifting up into the sky. */
 export function drawFloaters(ctx: Ctx, floaters: readonly Floater[]) {
   for (const f of floaters) {
     ctx.globalAlpha = Math.max(0, Math.min(1, 6 - f.age));
-    const sway = Math.sin(f.age * 2) * 3;
+    const { x, y } = floaterCenter(f);
     ctx.strokeStyle = palette.metalShade;
     ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.moveTo(f.x + sway, f.y + 7);
-    ctx.quadraticCurveTo(f.x + sway - 3, f.y + 13, f.x + sway, f.y + 18);
+    ctx.moveTo(x, y + 7);
+    ctx.quadraticCurveTo(x - 3, y + 13, x, y + 18);
     ctx.stroke();
-    oval(ctx, f.x + sway, f.y, 5, 6.5, f.color);
-    oval(ctx, f.x + sway - 1.8, f.y - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
+    oval(ctx, x, y, BALLOON_RX, BALLOON_RY, f.color);
+    oval(ctx, x - 1.8, y - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A popped balloon: a ring of rubber scraps flying out, fading fast. */
+export function drawPops(ctx: Ctx, pops: readonly Pop[]) {
+  for (const pop of pops) {
+    const k = pop.age / POP_LIFETIME;
+    ctx.globalAlpha = Math.max(0, 1 - k);
+    const reach = 4 + k * 10;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const x = pop.x + Math.cos(angle) * reach;
+      const y = pop.y + Math.sin(angle) * reach;
+      stroke(
+        ctx,
+        [
+          [x, y],
+          [x + Math.cos(angle) * 3, y + Math.sin(angle) * 3],
+        ],
+        i % 2 ? palette.white : pop.color,
+        1.5,
+      );
+    }
   }
   ctx.globalAlpha = 1;
 }
 
 // ── Everything else ───────────────────────────────────────────────────────
 
-export function drawProp(ctx: Ctx, prop: Prop, t: number) {
+const NONE_POPPED: ReadonlyMap<string, number> = new Map();
+
+export function drawProp(
+  ctx: Ctx,
+  prop: Prop,
+  t: number,
+  popped: ReadonlyMap<string, number> = NONE_POPPED,
+) {
   switch (prop.kind) {
     case 'big-top':
       return bigTop(ctx, prop, t);
@@ -1769,7 +1809,7 @@ export function drawProp(ctx: Ctx, prop: Prop, t: number) {
     case 'planter':
       return planter(ctx, prop);
     case 'balloons':
-      return balloons(ctx, prop, t);
+      return balloons(ctx, prop, t, popped);
     case 'bunting-pole':
       return buntingPole(ctx, prop);
     case 'billboard':
