@@ -15,8 +15,9 @@ import {
   drawGroundLayer,
   drawPops,
   drawProp,
+  drawPriceQuote,
   drawQueuer,
-  drawSwearing,
+  drawWtf,
   drawWalker,
   groundBounds,
   HORIZON,
@@ -29,7 +30,13 @@ import {
   type GroundLayer,
 } from './render';
 import { playPop } from './sound';
-import { createEntranceQueue, isSwearing, updateEntranceQueue } from './queue';
+import {
+  createEntranceQueue,
+  isHearingPrice,
+  isStormingOff,
+  TICKET_PRICE,
+  updateEntranceQueue,
+} from './queue';
 import {
   boothInReach,
   createVisitors,
@@ -106,6 +113,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   const strolls = strollTiles(map);
   const visitors = createVisitors(map, 9, Math.random);
   const queue = createEntranceQueue(map);
+  const ticketBooth = map.props.find((p) => p.kind === 'ticket-booth')!;
   const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
     y: Math.random(),
@@ -408,8 +416,9 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       .sort((a, b) => a.depth - b.depth)
       .forEach((d) => d.draw());
 
-    // Swearing floats above everything, so the whole midway can see it.
-    for (const q of queue.people) if (isSwearing(q)) drawSwearing(ctx, q, t, q.customer);
+    // Speech floats above everything, so the whole midway can see it.
+    if (queue.people.some(isHearingPrice)) drawPriceQuote(ctx, ticketBooth, TICKET_PRICE);
+    for (const q of queue.people) if (isStormingOff(q)) drawWtf(ctx, q, t);
 
     drawFrontHedge(ctx, map);
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));

@@ -1664,47 +1664,49 @@ export function drawWalker(ctx: Ctx, walker: Walker, look: Look, player = false,
   });
 }
 
-const GRAWLIXES = ['#@$%!', '&*%#@!', '$#!*&', '@%&#!!'] as const;
-
 /** Someone in the ticket queue, red in the face once they've heard the price. */
 export function drawQueuer(ctx: Ctx, person: Walker, look: Look, angry: boolean) {
   drawWalker(ctx, person, angry ? { ...look, skin: palette.angry } : look);
 }
 
-/**
- * A speech bubble over someone's head, full of blurred swearing. `n` picks
- * which outburst, so different people swear differently.
- */
-export function drawSwearing(ctx: Ctx, person: Point, t: number, n: number) {
-  const p = toScreen(person.x, person.y);
-  const pop = 1 + Math.max(0, Math.sin(t * 9)) * 0.08;
-  const text = GRAWLIXES[(n + Math.floor(t * 1.5)) % GRAWLIXES.length];
+/** A speech bubble at a screen point, its tail pointing down at the speaker. */
+function speech(ctx: Ctx, x: number, y: number, text: string, colour: string, pop: number) {
   ctx.save();
-  ctx.translate(p.x + 9, p.y - 40);
+  ctx.translate(x, y);
   ctx.scale(pop, pop);
+  ctx.font = canvasFont('small', 'bold');
+  const fit = Math.min(0.6, 40 / ctx.measureText(text).width);
+  const w = ctx.measureText(text).width * fit + 12;
   ctx.fillStyle = palette.white;
   ctx.strokeStyle = palette.ink;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(-17, -8, 34, 14, 6);
+  ctx.roundRect(-w / 2, -8, w, 14, 6);
   ctx.moveTo(-8, 6);
   ctx.lineTo(-12, 13);
   ctx.lineTo(-3, 6);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = palette.white;
   ctx.fillRect(-7.5, 4, 4, 3);
-
-  ctx.font = canvasFont('small', 'bold');
-  const fit = Math.min(0.6, 28 / ctx.measureText(text).width);
-  // Blur in device pixels, so it reads as censored at any zoom.
-  ctx.filter = `blur(${(ctx.getTransform().a * fit).toFixed(2)}px)`;
   ctx.scale(fit, fit);
-  ctx.fillStyle = palette.redShade;
+  ctx.fillStyle = colour;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 0, -1 / fit);
   ctx.restore();
+}
+
+/** The cashier calling out the ticket price from the booth's window. */
+export function drawPriceQuote(ctx: Ctx, booth: Prop, price: string) {
+  const p = toScreen(booth.x + 0.85, booth.y + 0.5);
+  speech(ctx, p.x + 10, p.y - 36, price, palette.ink, 1);
+}
+
+/** "WTF" over the head of someone storming off, shaking as they go. */
+export function drawWtf(ctx: Ctx, person: Point, t: number) {
+  const p = toScreen(person.x, person.y);
+  const pop = 1 + Math.max(0, Math.sin(t * 9)) * 0.08;
+  speech(ctx, p.x + 9, p.y - 40, 'WTF?!', palette.redShade, pop);
 }
 
 // ── The gate ──────────────────────────────────────────────────────────────
