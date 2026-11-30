@@ -49,6 +49,8 @@ export const palette = {
   closedShade: '#8a7daa',
   white: '#ffffff',
 
+  /** The face of someone who has just heard the ticket price. */
+  angry: '#e8323c',
   skins: ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'],
   hairs: ['#3b2219', '#1b1035', '#a55728', '#e6c35c', '#6b4429'],
   shirts: [colors.water, '#7bd389', '#b48ee0', colors.danger, '#2b8ccc', colors.stripeB],
