@@ -3,27 +3,45 @@ import { theme } from '../carnival';
 const { colors } = theme;
 
 /**
- * The midway map's daytime palette. Tent reds, creams and golds come from the
- * carnival theme; the sky, grass, paths and other scenery shades only the map
- * uses live here.
+ * The midway map's palette: a carnival in the jungle. Tent reds, creams and
+ * golds come from the carnival theme; the steamy sky, jungle greens, dirt
+ * paths, animals and other scenery shades only the map uses live here.
  */
 export const palette = {
-  sky: '#38b4e6',
-  skyHigh: '#1f9bd6',
-  cloud: '#bfeafc',
-  cloudShade: '#94d8f4',
-  haze: '#5fc3b8',
+  sky: '#8fd3c4',
+  skyHigh: '#4aa88f',
+  cloud: '#e8f6ee',
+  cloudShade: '#c6e6d6',
+  haze: '#2f7d4a',
 
-  grass: '#a5c43a',
-  grassDark: '#8aab2a',
-  grassEdge: '#7a9a22',
-  grassLight: '#b6d24c',
-  path: '#f3e28e',
-  pathShade: '#e2cd70',
-  hedge: '#6f9a2c',
-  hedgeDark: '#5a8122',
-  hedgeLight: '#86b236',
-  shadow: 'rgba(60, 90, 10, 0.28)',
+  grass: '#4c9a38',
+  grassDark: '#3a7f2a',
+  grassEdge: '#2f6c23',
+  grassLight: '#5cae44',
+  path: '#d8b77c',
+  pathShade: '#c29e60',
+  hedge: '#2d7a2e',
+  hedgeDark: '#1d5c24',
+  hedgeLight: '#46983a',
+  shadow: 'rgba(15, 50, 10, 0.3)',
+
+  // The jungle outside the hedge.
+  bark: '#5e3d22',
+  barkLight: '#7c5432',
+  vine: '#3f7a1f',
+  frond: '#2f8a2a',
+  frondDark: '#1f6a22',
+  monkey: '#6b3f1f',
+  monkeyFace: '#d9a873',
+  jaguar: '#e2a33a',
+  jaguarSpots: '#3a2414',
+  capybara: '#9a6a3c',
+  capybaraShade: '#7a5029',
+  tapir: '#3b3640',
+  tapirShade: '#2a262e',
+  anteater: '#8f8676',
+  anteaterShade: '#6e6658',
+  anteaterStripe: '#1f1b18',
 
   red: colors.stripeA,
   redShade: '#b8283a',

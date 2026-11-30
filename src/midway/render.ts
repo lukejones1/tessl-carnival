@@ -12,6 +12,15 @@ import {
   type Floater,
   type Pop,
 } from './balloons';
+import {
+  animalFacing,
+  animalPosition,
+  farTrees,
+  treeRows,
+  type Animal,
+  type JungleTree,
+  type MonkeyPose,
+} from './jungle';
 import { palette } from './palette';
 import {
   CART_KINDS,
@@ -259,9 +268,9 @@ function rectPoints(r: Rect, lift = 0): Pt[] {
 /** The world-pixel box the pre-drawn ground layer covers. */
 export function groundBounds(map: MidwayMap): Box {
   return {
-    left: -map.height * 16 - 64,
-    right: map.width * 16 + 64,
-    top: -64,
+    left: -map.height * 16 - 96,
+    right: map.width * 16 + 96,
+    top: -104,
     bottom: (map.width + map.height) * 8 + 4,
   };
 }
@@ -287,8 +296,8 @@ export interface GroundLayer {
 }
 
 /**
- * Draws the parts of the ground that never change (the grass, paths, trees
- * and the hedge's back two sides) once, onto an off-screen canvas covering
+ * Draws the parts of the ground that never change (the grass, paths, jungle
+ * trees and the hedge's back two sides) once, onto an off-screen canvas covering
  * groundBounds(map). It uses `scale` device pixels per world pixel, or less
  * when that would make the canvas too big, so its size stays bounded however
  * long the midway grows.
@@ -323,31 +332,93 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   }
   ctx.stroke();
 
-  // Trees out in the field behind the midway.
-  for (let i = 0; i < map.width; i += 2) tree(ctx, i + 0.5 + hash(i, 1) * 0.6, -1.4 - hash(i, 2));
-  for (let i = 2; i < map.height; i += 2) tree(ctx, -1.4 - hash(1, i), i + 0.5 + hash(2, i) * 0.6);
+  // The jungle behind the midway, back to front.
+  for (const t of farTrees(map)) tree(ctx, t);
+  const near = treeRows(map).flatMap((row) => row.trees);
+  for (const t of near.sort((a, b) => a.x + a.y - (b.x + b.y))) tree(ctx, t);
 
   hedge(ctx, { x: 0, y: 0, w: map.width, h: 1 });
   hedge(ctx, { x: 0, y: 0, w: 1, h: map.height });
   return { canvas, scale };
 }
 
-function tree(ctx: Ctx, x: number, y: number) {
-  const [px, py] = at(x, y);
-  oval(ctx, px + 4, py + 1, 12, 5, palette.shadow);
+function tree(ctx: Ctx, t: JungleTree) {
+  const [px, py] = at(t.x, t.y);
+  if (t.palm) palm(ctx, px, py);
+  else rainforestTree(ctx, px, py);
+}
+
+/** A tall tree with a wide, flat canopy and vines hanging from it. */
+function rainforestTree(ctx: Ctx, px: number, py: number) {
+  oval(ctx, px + 5, py + 1, 14, 5, palette.shadow);
   poly(
     ctx,
     [
-      [px - 1.5, py],
-      [px + 1.5, py],
-      [px + 1.5, py - 12],
-      [px - 1.5, py - 12],
+      [px - 4, py],
+      [px + 4, py],
+      [px + 1.5, py - 4],
+      [px + 1.5, py - 28],
+      [px - 1.5, py - 28],
+      [px - 1.5, py - 4],
     ],
-    palette.woodDark,
+    palette.bark,
   );
-  oval(ctx, px, py - 20, 11, 11, palette.hedgeDark);
-  oval(ctx, px - 2, py - 22, 9, 9, palette.hedge);
-  oval(ctx, px - 4, py - 25, 4, 4, palette.hedgeLight);
+  stroke(
+    ctx,
+    [
+      [px + 0.5, py - 2],
+      [px + 0.5, py - 26],
+    ],
+    palette.barkLight,
+    1,
+  );
+  oval(ctx, px, py - 30, 16, 9, palette.hedgeDark);
+  oval(ctx, px - 6, py - 33, 10, 7, palette.hedge);
+  oval(ctx, px + 6, py - 32, 9, 6, palette.hedge);
+  oval(ctx, px - 3, py - 37, 6, 4, palette.hedgeLight);
+  for (const [dx, length] of [
+    [-10, 12],
+    [-4, 18],
+    [8, 14],
+  ]) {
+    ctx.strokeStyle = palette.vine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px + dx, py - 25);
+    ctx.quadraticCurveTo(px + dx + 2, py - 25 + length / 2, px + dx, py - 25 + length);
+    ctx.stroke();
+  }
+}
+
+/** A palm with a leaning trunk and drooping fronds. */
+function palm(ctx: Ctx, px: number, py: number) {
+  oval(ctx, px + 4, py + 1, 10, 4, palette.shadow);
+  ctx.strokeStyle = palette.bark;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.quadraticCurveTo(px - 1, py - 20, px + 4, py - 34);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  const top: Pt = [px + 4, py - 34];
+  for (const [angle, color] of [
+    [Math.PI * 1.05, palette.frondDark],
+    [Math.PI * -0.05, palette.frondDark],
+    [Math.PI * 1.3, palette.frond],
+    [Math.PI * 1.7, palette.frond],
+    [Math.PI * 1.5, palette.frond],
+  ] as const) {
+    const end: Pt = [top[0] + Math.cos(angle) * 15, top[1] + Math.sin(angle) * 8 + 6];
+    const mid: Pt = [top[0] + Math.cos(angle) * 9, top[1] + Math.sin(angle) * 8 - 2];
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(top[0], top[1] - 1.5);
+    ctx.quadraticCurveTo(mid[0], mid[1] - 2.5, end[0], end[1]);
+    ctx.quadraticCurveTo(mid[0], mid[1] + 2.5, top[0], top[1] + 1.5);
+    ctx.fill();
+  }
+  oval(ctx, top[0], top[1] + 1, 2, 1.6, palette.woodDark);
 }
 
 function hedge(ctx: Ctx, area: Rect) {
@@ -1765,6 +1836,159 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
     const top = at(px + 0.13, y - 0.02, ARCH_HEIGHT);
     flag(ctx, top[0], top[1], t + px, palette.red);
   }
+}
+
+// ── The jungle's animals ──────────────────────────────────────────────────
+
+/** A monkey hanging by one arm from a vine, swinging between the trees. */
+export function drawMonkey(ctx: Ctx, pose: MonkeyPose) {
+  const { x, y, anchor, facing: f } = pose;
+  stroke(
+    ctx,
+    [
+      [anchor.x, anchor.y],
+      [x, y],
+    ],
+    palette.vine,
+    1,
+  );
+  ctx.strokeStyle = palette.monkey;
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  // The arm holding on, the legs, and a curling tail.
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y + 5);
+  ctx.moveTo(x - 1, y + 10);
+  ctx.lineTo(x - 2, y + 13);
+  ctx.moveTo(x + 1, y + 10);
+  ctx.lineTo(x + 2 * f, y + 13);
+  ctx.moveTo(x - f * 2, y + 10);
+  ctx.quadraticCurveTo(x - f * 8, y + 13, x - f * 6, y + 7);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  oval(ctx, x, y + 8, 2.6, 3.6, palette.monkey);
+  oval(ctx, x + f * 2.5, y + 4, 2.7, 2.6, palette.monkey);
+  oval(ctx, x + f * 3.4, y + 4.4, 1.6, 1.5, palette.monkeyFace);
+  oval(ctx, x + f * 0.4, y + 3, 0.9, 0.9, palette.monkeyFace);
+}
+
+/** Four legs, stepping in pairs as `stride` grows. */
+function legs(
+  ctx: Ctx,
+  xs: readonly number[],
+  top: number,
+  height: number,
+  stride: number,
+  color: string,
+) {
+  const step = Math.sin(stride * Math.PI * 4) * 1.5;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  xs.forEach((lx, i) => {
+    ctx.moveTo(lx, top);
+    ctx.lineTo(lx + (i % 2 === 0 ? step : -step), top + height);
+  });
+  ctx.stroke();
+}
+
+function jaguar(ctx: Ctx, stride: number) {
+  legs(ctx, [-6, -4, 4, 6], -5, 5, stride, palette.jaguar);
+  ctx.strokeStyle = palette.jaguar;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-8, -8);
+  ctx.quadraticCurveTo(-14, -8, -13, -12);
+  ctx.stroke();
+  ctx.fillStyle = palette.jaguar;
+  ctx.beginPath();
+  ctx.roundRect(-9, -10, 15, 5.5, 2.5);
+  ctx.fill();
+  oval(ctx, 8, -9.5, 3.2, 2.8, palette.jaguar);
+  oval(ctx, 7, -12.2, 1, 1, palette.jaguar);
+  for (const [sx, sy] of [
+    [-6, -8.5],
+    [-3, -7],
+    [0, -8.6],
+    [3, -7.2],
+    [-1, -6],
+  ]) {
+    oval(ctx, sx, sy, 0.9, 0.8, palette.jaguarSpots);
+  }
+  oval(ctx, 9.3, -10.2, 0.6, 0.6, palette.jaguarSpots);
+}
+
+function capybara(ctx: Ctx, stride: number) {
+  legs(ctx, [-4, -2, 3, 5], -4, 4, stride, palette.capybaraShade);
+  oval(ctx, 0, -6, 7, 4.2, palette.capybara);
+  ctx.fillStyle = palette.capybara;
+  ctx.beginPath();
+  ctx.roundRect(4, -10, 6, 4.5, 1.8);
+  ctx.fill();
+  oval(ctx, 5, -10.4, 1, 0.9, palette.capybaraShade);
+  oval(ctx, 7.6, -8.8, 0.6, 0.6, palette.ink);
+}
+
+function tapir(ctx: Ctx, stride: number) {
+  legs(ctx, [-5, -3, 3, 5], -5, 6, stride, palette.tapirShade);
+  oval(ctx, 0, -7.5, 8, 4.5, palette.tapir);
+  oval(ctx, 7.5, -8, 3.5, 3, palette.tapir);
+  stroke(
+    ctx,
+    [
+      [10, -8],
+      [12, -5.5],
+    ],
+    palette.tapirShade,
+    2,
+  );
+  oval(ctx, 6.5, -10.8, 1, 1, palette.tapirShade);
+}
+
+function anteater(ctx: Ctx, stride: number) {
+  oval(ctx, -9, -8, 5, 3.5, palette.anteaterShade);
+  legs(ctx, [-4, -2, 3, 5], -5, 5, stride, palette.anteaterShade);
+  oval(ctx, 0, -7, 7, 3.8, palette.anteater);
+  poly(
+    ctx,
+    [
+      [5, -9.5],
+      [14, -5],
+      [14, -4.4],
+      [5, -5.5],
+    ],
+    palette.anteater,
+  );
+  poly(
+    ctx,
+    [
+      [1, -10.6],
+      [3, -10.4],
+      [-1, -3.5],
+      [-3, -3.6],
+    ],
+    palette.anteaterStripe,
+  );
+}
+
+const ANIMALS: Record<Animal['kind'], (ctx: Ctx, stride: number) => void> = {
+  jaguar,
+  capybara,
+  tapir,
+  anteater,
+};
+
+/** An animal wandering outside the hedge, facing the way it's walking. */
+export function drawAnimal(ctx: Ctx, animal: Animal) {
+  const p = animalPosition(animal);
+  const [px, py] = at(p.x, p.y);
+  oval(ctx, px + 1, py, 8, 2.4, palette.shadow);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.scale(animalFacing(animal), 1);
+  ANIMALS[animal.kind](ctx, animal.rest > 0 ? 0 : animal.stride);
+  ctx.restore();
 }
 
 // ── The sky ───────────────────────────────────────────────────────────────
